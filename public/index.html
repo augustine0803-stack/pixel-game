@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>品牌大挑戰 - 玩家端</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+TC:wght@700&display=swap');
+        
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            text-align: center; margin: 0; padding: 0;
+            /* 像素復古背景 */
+            background-color: #e0f7fa;
+            background-image: linear-gradient(#b2ebf2 2px, transparent 2px), linear-gradient(90deg, #b2ebf2 2px, transparent 2px);
+            background-size: 30px 30px;
+            transition: background-color 0.2s;
+            user-select: none; -webkit-user-select: none;
+        }
+
+        h1, h2, h3 { font-family: 'Press Start 2P', 'Noto Sans TC', sans-serif; color: #1e293b; }
+
+        /* 像素風格對話框 */
+        .pixel-box {
+            background: white;
+            border: 4px solid #1e293b;
+            box-shadow: 6px 6px 0px rgba(0,0,0,0.2);
+            padding: 20px;
+            margin: 20px auto;
+            width: 85%;
+            max-width: 400px;
+            border-radius: 0;
+        }
+
+        input, select, button {
+            font-size: 1.1rem; padding: 12px; margin: 10px 0; width: 100%;
+            border: 3px solid #1e293b; font-family: inherit; font-weight: bold;
+        }
+        
+        button { background-color: #fb923c; color: #1e293b; cursor: pointer; box-shadow: 3px 3px 0 #1e293b; }
+        button:active { transform: translate(3px, 3px); box-shadow: 0 0 0 #1e293b; }
+
+        #game-section { display: none; padding-top: 2vh; }
+        #status-text { font-size: 2.2rem; min-height: 80px; margin: 10px 0; text-shadow: 2px 2px 0px white; }
+        
+        /* 巨大像素搶答鈕 */
+        #buzzer-btn { 
+            display: none; 
+            width: 85vw; height: 45vh; margin: 10px auto; 
+            background-color: #ef4444; color: white; 
+            border: 6px solid #7f1d1d; border-radius: 15px; 
+            font-size: 4rem; box-shadow: 0 15px 0 #7f1d1d;
+        }
+        #buzzer-btn:active { transform: translateY(15px); box-shadow: 0 0 0 #7f1d1d; }
+
+        /* 排行榜 */
+        .leaderboard { text-align: left; font-size: 1.1rem; }
+        .leaderboard ol { padding-left: 20px; margin: 0; }
+        .leaderboard li { margin-bottom: 8px; border-bottom: 2px dashed #cbd5e1; padding-bottom: 5px;}
+
+        /* 動態底色 */
+        .bg-success { background-color: #4ade80 !important; background-image: none; }
+        .bg-fail { background-color: #f87171 !important; background-image: none; }
+    </style>
+</head>
+<body>
+
+    <div id="login-section" class="pixel-box" style="margin-top: 10vh;">
+        <h2>選擇陣營</h2>
+        <input type="text" id="playerName" placeholder="你的綽號" required>
+        <select id="teamName">
+            <option value="">等待主控台設定隊伍...</option>
+        </select>
+        <button onclick="joinGame()">登入系統</button>
+    </div>
+
+    <div id="game-section">
+        <div class="pixel-box" style="padding: 10px; margin-bottom: 5px;">
+            <h3 id="my-team-display" style="margin:0; font-size: 1.1rem;"></h3>
+        </div>
+
+        <h1 id="status-text">等待...</h1>
+        <button id="buzzer-btn" onclick="buzz()">搶！</button>
+
+        <div class="pixel-box leaderboard" id="leaderboard-box">
+            <h3 style="margin-top: 0; font-size: 1.2rem;">🏆 積分榜</h3>
+            <ol id="score-list"></ol>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        let myTeam = ''; let myName = '';
+
+        // 監聽伺服器資料更新 (隊伍名單與分數)
+        socket.on('updateData', (data) => {
+            // 更新登入畫面的選單
+            const select = document.getElementById('teamName');
+            // 如果玩家還沒選過隊伍，才更新選單
+            if(!myTeam && data.teams.length > 0) {
+                select.innerHTML = data.teams.map(t => `<option value="${t}">${t}</option>`).join('');
+            }
+
+            // 更新遊戲畫面的排行榜
+            const list = document.getElementById('score-list');
+            list.innerHTML = '';
+            let sortedTeams = Object.keys(data.scores).sort((a, b) => data.scores[b] - data.scores[a]);
+            sortedTeams.forEach(team => {
+                list.innerHTML += `<li><strong>${team}</strong> : ${data.scores[team]} 分</li>`;
+            });
+        });
+
+        function joinGame() {
+            myName = document.getElementById('playerName').value;
+            myTeam = document.getElementById('teamName').value;
+            if(!myName || !myTeam) return alert('請填寫綽號，並確認主控台已建立隊伍！');
+
+            socket.emit('join', { name: myName, team: myTeam });
+            document.getElementById('login-section').style.display = 'none';
+            document.getElementById('game-section').style.display = 'block';
+            document.getElementById('my-team-display').innerText = `👤 ${myName} | 🚩 ${myTeam}`;
+        }
+
+        function buzz() { socket.emit('buzz'); }
+
+        socket.on('countdown', () => {
+            document.body.className = ''; 
+            document.getElementById('buzzer-btn').style.display = 'none';
+            document.getElementById('leaderboard-box').style.display = 'none'; // 隱藏排行榜以免誤觸
+            
+            let count = 3;
+            document.getElementById('status-text').innerText = count;
+            let timer = setInterval(() => {
+                count--;
+                if(count > 0) document.getElementById('status-text').innerText = count;
+                else clearInterval(timer);
+            }, 1000);
+        });
+
+        socket.on('openBuzzer', () => {
+            document.getElementById('status-text').innerText = 'GO!';
+            document.getElementById('buzzer-btn').style.display = 'block';
+        });
+
+        socket.on('buzzResult', (winner) => {
+            document.getElementById('buzzer-btn').style.display = 'none';
+            document.getElementById('leaderboard-box').style.display = 'block'; // 顯示排行榜
+            
+            if (winner.team === myTeam) {
+                document.body.className = 'bg-success';
+                document.getElementById('status-text').innerText = `成功！\n${winner.name} 搶到了`;
+            } else {
+                document.body.className = 'bg-fail';
+                document.getElementById('status-text').innerText = `慢了...\n被 ${winner.team} 搶走`;
+            }
+        });
+    </script>
+</body>
+</html>
